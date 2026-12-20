@@ -5,10 +5,11 @@ Everything is a pure function of time, so a shot renders the same every time.
 
 import math
 from dataclasses import dataclass
-from typing import Callable, Literal
+from typing import Callable
 
 from pyglm import glm
 
+from soragl.graphics.animation import Easing, ease
 from soragl.graphics.camera import Camera3D
 
 Vec3 = tuple[float, float, float]
@@ -21,7 +22,8 @@ class Key:
     `target` is a point, or a function of time (to track a moving character).
     `yaw` and `pitch` are degrees around and above the target, `height` is the
     orthographic view height in world units (smaller = zoomed in). `ease` shapes the
-    move *into* this key: "smooth", "linear", or "cut" (jump when `t` is reached).
+    move *into* this key: "cut" (jump when `t` is reached), or any easing curve from
+    `soragl.graphics.animation.EASINGS` ("smooth", "linear", "smoother", ...) or callable.
     """
 
     t: float
@@ -29,7 +31,11 @@ class Key:
     yaw: float = 45.0
     pitch: float = 35.0
     height: float = 12.0
-    ease: Literal["smooth", "linear", "cut"] = "smooth"
+    ease: str | Easing = "smooth"
+
+    def __post_init__(self):
+        if self.ease != "cut":
+            ease(self.ease)  # fail on a typo when the shot is built, not mid-render
 
 
 @dataclass
@@ -64,9 +70,7 @@ class Shot:
         if after is before or after.ease == "cut":
             k = 0.0
         else:
-            k = (t - before.t) / (after.t - before.t)
-            if after.ease == "smooth":
-                k = k * k * (3 - 2 * k)
+            k = ease(after.ease)((t - before.t) / (after.t - before.t))
         a, b = _target(before, t), _target(after, t)
         return (
             glm.mix(a, b, k),

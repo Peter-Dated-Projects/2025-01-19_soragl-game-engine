@@ -65,7 +65,7 @@ working version that circles a sound around you.
 | Audio | `soragl.audio` | Buses, voice pool with priorities, music, distance models, stereo panning. |
 | Physics | `soragl.physics` | AABB and Box2D-backed colliders, SAT detection and resolution. |
 | Simulation | `soragl.sim` | Headless: fixed-step clock, seeded noise, grid flow fields, stat modifiers, phase cycles. |
-| 2.5D rendering | `soragl.graphics.renderer3d`, `scene3d`, `shot`, `recorder` | Lit toon meshes, flat sprites in 3D, shadows, particles, camera shots, headless video export. |
+| 2.5D rendering | `soragl.graphics.renderer3d`, `scene3d`, `shot`, `animation`, `recorder` | Lit toon meshes, flat sprites in 3D, shadows, particles, camera shots, keyframe animation, headless video export. |
 
 ### Resources and textures
 
@@ -206,6 +206,32 @@ Passes: directional shadow map, toon-lit meshes, alpha-cut sprites (they cast
 shadows and are hidden by walls through the depth buffer), blended particles, then
 the upscale. Needs `ffmpeg` on PATH to record. `examples/isekai_slice` is a full
 10 second scene.
+
+### Keyframe animation
+
+`soragl.graphics.animation` works like three.js's animation system: keyframe tracks,
+clips, a mixer with loops, weights and crossfades, and an Object3D-style node tree
+addressed by `"node.property"` paths. Everything is sampled from time `t`, never
+advanced by a clock, so a frame renders the same alone, scrubbed or replayed.
+
+```python
+from soragl.graphics.animation import AnimationClip, Mixer, Node, Track, euler
+
+arm = Node("arm", position=(0.45, 1.5, 0), mesh=arm_mesh)
+root = Node("root").add(Node("hero", mesh=body_mesh).add(arm))
+walk = AnimationClip("walk", {"hero.position": Track([0, 2], [(-2, 0, 0), (2, 0, 0)], easing="in_out_sine")})
+wave = AnimationClip("wave", {"arm.rotation": Track([0, 0.25, 0.5], [euler(z=0), euler(z=150), euler(z=110)], interpolation="smooth")})
+mixer = Mixer(root)  # partial weights blend toward the nodes' rest pose
+mixer.play(walk)
+mixer.play(wave, at=1.0, loop="pingpong", fade_in=0.3)
+
+scene = root.draw(mixer.sample(t), Scene())  # the same t you pass to shot.apply
+```
+
+Track values can be numbers, vectors, `glm.quat` rotations (slerped) or anything else
+(textures, pose names), which switch at each key. `EASINGS` holds `linear`, `smooth`,
+`smoother` and `in_`/`out_`/`in_out_` `quad`, `cubic`, `quart`, `sine`, `expo`, `back`,
+`elastic` and `bounce`; `shot.Key(ease=...)` takes the same names.
 
 ### 2D games
 

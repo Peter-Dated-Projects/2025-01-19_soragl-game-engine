@@ -67,7 +67,9 @@ class IncrementalDistanceField:
                 self._queue.append((x, y))
         self._steps = _STRAIGHT + _DIAGONAL if diagonal else _STRAIGHT
         self.done = not self._queue
-        self.expanded = 0  # tiles processed so far (replaying this many recreates the state)
+        self.expanded = (
+            0  # tiles processed so far (replaying this many recreates the state)
+        )
 
     def advance(self, budget: int = 5000) -> bool:
         if self.done:
@@ -82,7 +84,12 @@ class IncrementalDistanceField:
             d = dist[x, y] + 1
             for dx, dy in steps:
                 nx, ny = x + dx, y + dy
-                if 0 <= nx < w and 0 <= ny < h and dist[nx, ny] < 0 and passable[nx, ny]:
+                if (
+                    0 <= nx < w
+                    and 0 <= ny < h
+                    and dist[nx, ny] < 0
+                    and passable[nx, ny]
+                ):
                     if dx and dy and not (passable[x + dx, y] and passable[x, y + dy]):
                         continue
                     dist[nx, ny] = d
