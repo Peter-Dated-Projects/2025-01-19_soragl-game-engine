@@ -162,7 +162,7 @@ class Renderer:
         self.ctx.enable_only(mgl.DEPTH_TEST)
         _set(self._sprite_prog, u_texture=0, **lighting)
         for sprite in scene.sprites:
-            right, up = self._sprite_axes(sprite, camera.forward)
+            right, up = self._sprite_axes(sprite, camera.forward, camera.up)
             _gl_texture(sprite.texture).use(location=0)
             _set(
                 self._sprite_prog,
@@ -338,11 +338,17 @@ class Renderer:
         return cached[0]
 
     @staticmethod
-    def _sprite_axes(sprite: Sprite3D, facing: glm.vec3) -> tuple[glm.vec3, glm.vec3]:
-        """Scaled (right, up) of the sprite's quad when it faces against `facing`."""
+    def _sprite_axes(
+        sprite: Sprite3D, facing: glm.vec3, camera_up: glm.vec3 | None = None
+    ) -> tuple[glm.vec3, glm.vec3]:
+        """Scaled (right, up) of the sprite's quad when it faces against `facing`.
+        Without `camera_up` (the light's view), a "screen" sprite acts as "full"."""
         width, height = sprite.size
         up = glm.vec3(0, 1, 0)
-        if sprite.billboard == "none":
+        if sprite.billboard == "screen" and camera_up is not None:
+            right = glm.normalize(glm.cross(facing, camera_up))
+            up = glm.normalize(glm.cross(right, facing))
+        elif sprite.billboard == "none":
             yaw = glm.radians(sprite.yaw)
             right = glm.vec3(glm.cos(yaw), 0, -glm.sin(yaw))
         else:
@@ -350,7 +356,7 @@ class Renderer:
             if glm.length(flat) < 1e-6:
                 flat = glm.vec3(0, 0, -1)
             right = glm.normalize(glm.cross(glm.normalize(flat), up))
-            if sprite.billboard == "full":
+            if sprite.billboard in ("full", "screen"):
                 up = glm.normalize(glm.cross(right, glm.normalize(facing)))
         if sprite.flip_x:
             right = -right

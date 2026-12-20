@@ -101,15 +101,16 @@ class Sprite3D:
     """A flat textured quad standing in the 3D world, anchored at its feet.
 
     billboard "y" turns to face the camera around the vertical axis (Paper Mario),
-    "full" faces the camera completely, "none" uses `yaw` (degrees) and stays put.
-    `uv` is (u0, v0, u1, v1) with v0 the top row of the image.
+    "full" faces the camera completely, "screen" also stays upright in the picture when
+    the camera rolls (a three.js Sprite: HUDs, captions), "none" uses `yaw` (degrees)
+    and stays put. `uv` is (u0, v0, u1, v1) with v0 the top row of the image.
     """
 
     texture: object
     position: Vec3
     size: tuple[float, float] = (1.0, 1.0)
     uv: tuple[float, float, float, float] = (0.0, 0.0, 1.0, 1.0)
-    billboard: Literal["y", "full", "none"] = "y"
+    billboard: Literal["y", "full", "screen", "none"] = "y"
     yaw: float = 0.0
     flip_x: bool = False
     color: Color = (1.0, 1.0, 1.0, 1.0)
