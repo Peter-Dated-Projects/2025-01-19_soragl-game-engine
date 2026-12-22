@@ -213,6 +213,7 @@ def _advance_time():
 
 
 def _poll_events():
+    state.input_handler.begin_frame()
     state.events = pygame.event.get()
     for event in state.events:
         state.input_handler.process_event(event)
