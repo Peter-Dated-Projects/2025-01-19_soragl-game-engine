@@ -284,6 +284,47 @@ class Camera3D(BaseCamera):
         self._recalculate_projection()
 
     @property
+    def viewport_size(self) -> tuple[int, int]:
+        return self._width, self._height
+
+    def set_viewport_size(self, width: int, height: int):
+        """Follow a resized window, keeping the projection's aspect ratio correct."""
+        self._width = max(1, int(width))
+        self._height = max(1, int(height))
+        self._recalculate_projection()
+
+    # ------------------------------------------------------------------------ #
+    # screen <-> world
+    # ------------------------------------------------------------------------ #
+
+    def screen_ray(self, x: float, y: float) -> tuple[glm.vec3, glm.vec3]:
+        """The world-space ray (origin, unit direction) under screen pixel (x, y).
+
+        (0, 0) is the top-left of the viewport, as pygame reports the mouse. The
+        origin sits on the near plane, so it works for both projections.
+        """
+        ndc_x = 2.0 * x / self._width - 1.0
+        ndc_y = 1.0 - 2.0 * y / self._height
+        inverse = glm.inverse(self._projection * self._view)
+        near = inverse * glm.vec4(ndc_x, ndc_y, -1.0, 1.0)
+        far = inverse * glm.vec4(ndc_x, ndc_y, 1.0, 1.0)
+        near = glm.vec3(near) / near.w
+        far = glm.vec3(far) / far.w
+        return near, glm.normalize(far - near)
+
+    def world_to_screen(self, point: glm.vec3) -> tuple[float, float, float] | None:
+        """Screen pixel (x, y) and NDC depth of a world point, or None behind the camera."""
+        clip = self._projection * self._view * glm.vec4(point, 1.0)
+        if clip.w <= 1e-8:
+            return None
+        ndc = glm.vec3(clip) / clip.w
+        return (
+            (ndc.x + 1.0) * 0.5 * self._width,
+            (1.0 - ndc.y) * 0.5 * self._height,
+            ndc.z,
+        )
+
+    @property
     def orientation_lock(self):
         return self._lock_orientation
 
