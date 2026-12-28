@@ -148,6 +148,10 @@ def _resolve_corner(token, positions, uvs, normals, line_number):
 
 
 def _triangle(a, b, c):
+    if a[2] and b[2] and c[2]:  # no flat normal to work out, the slow part
+        for position, uv, normal in (a, b, c):
+            yield [*position, *(uv or (0.0, 0.0)), *normal]
+        return
     p0, p1, p2 = (np.array(corner[0], dtype=np.float32) for corner in (a, b, c))
     face_normal = np.cross(p1 - p0, p2 - p0)
     length = np.linalg.norm(face_normal)
