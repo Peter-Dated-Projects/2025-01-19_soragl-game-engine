@@ -1,6 +1,8 @@
 """3D physics against textbook answers. No window, no OpenGL."""
 
+import gc
 import math
+import weakref
 
 import numpy as np
 import pytest
@@ -70,6 +72,20 @@ def test_drawing_blends_the_last_two_steps():
     assert math.atan2(drawn[2].x, drawn[2].z) == pytest.approx(0.15, abs=1e-3)
     world.advance(0.25 / 60)  # no new step, but the picture still moves on
     assert world.matrix(body)[3].x == pytest.approx(0.175, abs=1e-4)
+
+
+def test_a_world_is_freed_when_dropped():
+    """Games build one per level; Rapier must not keep it alive."""
+    world = World()
+    floor = ground(world)
+    world.watch(world.body(floor).colliders[0], lambda phase, other: None)
+    character = Character(world, (0, 0, 0))
+    world.before_step.append(lambda dt: character.move((0, 0, 0), dt))
+    run(world, 0.1)
+    gone = weakref.ref(world)
+    del world, character
+    gc.collect()
+    assert gone() is None
 
 
 # ---------------------------------------------------------------------------- bodies
