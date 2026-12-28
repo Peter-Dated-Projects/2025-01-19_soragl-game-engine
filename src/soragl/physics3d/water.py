@@ -166,8 +166,9 @@ class Water:
             lambda c: found.append(world.collider(c).parent),
             self._dynamic,
         )
-        # a body can have several colliders
-        return sorted(set(found), key=lambda h: (h.index, h.generation))
+        # a body can have several colliders; cloth has a stand-in body that can't float
+        solid = [h for h in set(found) if not world.body(h).is_soft_frame]
+        return sorted(solid, key=lambda h: (h.index, h.generation))
 
     def _push(self, handles: list, bodies: list, dt: float) -> None:
         """Waves from every body, then buoyancy and drag on them, all at once."""
@@ -193,6 +194,7 @@ class Water:
         inside &= (z > self.low[2]) & (z < self.high[2])
         # how far the surface rises while a piece, turned as it is, goes from dry to wet
         tall = np.concatenate([p.spans @ np.abs(t[1]) for p, t in zip(pieces, turn)])
+        tall = np.maximum(tall, 1e-6)  # a perfectly flat mesh, lying flat
 
         # The waves come first: lift from a surface one step old would push a little too
         # late each time, and rock big rafts harder and harder. And the volume pushed

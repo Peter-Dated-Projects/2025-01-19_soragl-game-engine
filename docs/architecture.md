@@ -136,6 +136,22 @@ sleep. Its step is ordered to be stable, and `tests/unit/test_water.py` fails if
 3. Drag takes away an exact share of the speed (`1 - exp(-rate * dt)`), so it can't overshoot.
 4. The waves move on, capped at half a cell a step.
 
+### Cloth
+
+`Cloth` is a Rapier soft body: springs along the edges, dihedral bending and optional
+tethers, solved together with the rigid bodies, so contact, attachments and CCD work both
+ways. We add air: every triangle is pushed along its normal by the wind it meets, minus its
+own speed, as an exact share of the difference, like the water's drag. Three things to know:
+
+- `SoftBody.trimesh` turns on shape matching, which makes a stiff shell. `Cloth` turns it off.
+- Tension-only edges let cloth crumple (a draped sheet lost 23% of its area), so only
+  `tethers` uses them.
+- Writing a soft body's velocities wakes it and moves its pinned points, so `Cloth` skips
+  the air when nothing moves, and leaves `held` points out.
+
+Rapier's soft bodies date from September 2026 and it's pre-1.0: read its changelog before
+raising the version pin, and trust the tests in `tests/unit/test_cloth.py`.
+
 A `Mesh` that changes shape (water, cloth) calls `Mesh.update`; the renderer then fills a
 fresh block of its buffer, which doesn't wait for the GPU.
 

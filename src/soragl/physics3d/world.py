@@ -78,8 +78,13 @@ class World:
             added.soft_ccd_prediction = max(added.soft_ccd_prediction, reach)
         if rolling:
             self._rolling[handle] = rolling
-        self._stale = True
+        self.mark_changed()
         return handle
+
+    def mark_changed(self) -> None:
+        """Say that something was added or moved through `rapier`, so that queries made
+        before the next step see it."""
+        self._stale = True
 
     def remove(self, handle: rp.RigidBodyHandle) -> None:
         for collider in self.body(handle).colliders:
