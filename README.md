@@ -64,7 +64,7 @@ working version that circles a sound around you.
 | Textures | `soragl.graphics.texture` | Filter, wrap, anisotropy, mipmaps and flips are part of the cache key. Render targets. |
 | Audio | `soragl.audio` | Buses, voice pool with priorities, music, distance models, stereo panning. |
 | Physics (2D) | `soragl.physics` | AABB and Box2D-backed colliders, SAT detection and resolution. |
-| Physics (3D) | `soragl.physics3d` | Headless, on [Rapier](https://rapier.rs): rigid bodies, rolling, CCD, contact callbacks, queries, a walking character, water. Optional extra. |
+| Physics (3D) | `soragl.physics3d` | Headless, on [Rapier](https://rapier.rs): rigid bodies, rolling, CCD, contact callbacks, queries, a walking character, water, cloth. Optional extra. |
 | Simulation | `soragl.sim` | Headless: fixed-step clock, seeded noise, grid flow fields, stat modifiers, phase cycles. |
 | 2.5D rendering | `soragl.graphics.renderer3d`, `scene3d`, `shot`, `recorder` | Lit toon meshes, flat sprites in 3D, shadows, particles, camera shots, headless video export. |
 
@@ -175,6 +175,23 @@ lake.mesh()  # every frame, after world.advance: brings that same mesh up to dat
 It's a height field, so its cost depends on `cells`, not on the size of the lake; there are
 no fluid particles. `thickness=20` makes it goo, `flow` gives it a current, and `splash`
 takes a `ParticleEmitter`. Set densities: Rapier's default of 1 is lighter than a balloon.
+
+Cloth takes any triangle mesh, in world space, as its shape at rest:
+
+```python
+from soragl.physics3d import Cloth
+
+cape = Cloth(world, vertices, triangles, mass=0.8, tethers=True, pins=[0, 1])
+cape.attach([3, 4], ball)  # these points now follow the body, and pull on it
+cape.wind = (0, 0, 6)  # m/s
+
+flag = MeshInstance(cape.mesh())
+cape.mesh()  # every frame, like the lake's; two-sided
+```
+
+It drapes over any collider. `bend` and `stretch` set how stiff it is, `tear=0.5` lets it
+rip at 50% stretch, and `self_collide=True` keeps folds apart. A moving sheet of 256 points
+costs 0.5 to 1 ms a step on an M2. `tethers` stops hanging cloth from sagging.
 
 - Fast things need `.ccd_enabled(True)` on their body, or they pass through thin moving ones.
 - Apply forces in `before_step`. `add_force` stays on until `reset_forces`; impulses don't.
@@ -292,7 +309,7 @@ src/soragl/
   graphics/    buffers, camera, shaders, textures, sprite sheets
   io/          input, resource manager, model loader
   physics/     2D: entities, interaction field, collision detection and resolution
-  physics3d/   3D: the Rapier world, the walking character, water
+  physics3d/   3D: the Rapier world, the walking character, water, cloth
   net/         multiplayer: UDP and Steam transports, sessions, lockstep and authority
   sim/         headless simulation helpers (clock, noise, grid, modifiers, cycles)
   system/      ECS core, world, game state, signals, animation, logging
