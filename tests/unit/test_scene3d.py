@@ -3,7 +3,12 @@ import pytest
 from pyglm import glm
 
 from soragl.graphics.camera import Camera3D
-from soragl.graphics.scene3d import Mesh, ParticleEmitter, strip_uvs
+from soragl.graphics.scene3d import (
+    Mesh,
+    ParticleEmitter,
+    smooth_vertices,
+    strip_uvs,
+)
 from soragl.graphics.shot import Key, Shake, Shot
 
 
@@ -18,6 +23,30 @@ def test_box_faces_wind_outward():
 def test_mesh_rejects_wrong_vertex_layout():
     with pytest.raises(ValueError):
         Mesh(np.zeros((3, 5), "f4"))
+
+
+def test_smooth_vertices_share_normals_and_can_have_two_sides():
+    # a roof: two slopes meeting at a ridge along z
+    points = [(-1, 0, 0), (0, 1, 0), (1, 0, 0), (-1, 0, 1), (0, 1, 1), (1, 0, 1)]
+    triangles = [(0, 3, 4), (0, 4, 1), (1, 4, 5), (1, 5, 2)]
+    front = smooth_vertices(points, triangles)
+    ridge = front[(front[:, 1] == 1), 5:8]
+    assert np.allclose(ridge, (0, 1, 0), atol=0.35)  # up, between the slopes
+    both = smooth_vertices(points, triangles, two_sided=True).reshape(-1, 3, 8)
+    assert len(both) == 8
+    a, b, c = both[:, 0, :3], both[:, 1, :3], both[:, 2, :3]
+    winding = np.cross(b - a, c - a)
+    assert (
+        (winding * both[:, 0, 5:8]).sum(axis=1) > 0
+    ).all()  # every face looks outward
+
+
+def test_updating_a_mesh_checks_the_layout_and_counts():
+    mesh = Mesh.box()
+    mesh.update(mesh.vertices * 2)
+    assert mesh.version == 1
+    with pytest.raises(ValueError):
+        mesh.update(np.zeros((3, 5), "f4"))
 
 
 def test_strip_uvs():

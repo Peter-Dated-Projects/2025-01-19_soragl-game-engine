@@ -125,6 +125,7 @@ class Renderer:
         self._shadow_size = 0
         self._mesh_vaos: dict[tuple, mgl.VertexArray] = {}
         self._mesh_buffers: dict[int, mgl.Buffer] = {}
+        self._mesh_versions: dict[int, int] = {}  # what each buffer holds
 
     # ------------------------------------------------------------------------ #
     # public
@@ -207,6 +208,7 @@ class Renderer:
             obj.release()
         self._mesh_vaos.clear()
         self._mesh_buffers.clear()
+        self._mesh_versions.clear()
         for obj in self._owned:
             obj.release()
         self._owned.clear()
@@ -325,8 +327,10 @@ class Renderer:
     # ------------------------------------------------------------------------ #
 
     def _vao(self, program: mgl.Program, mesh) -> mgl.VertexArray:
-        # shortcut: keyed on identity and uploaded once; meshes are treated as immutable,
-        # and a long-lived renderer with churning meshes should add eviction
+        # shortcut: keyed on identity and kept until release(); a long-lived renderer with
+        # churning meshes should add eviction
+        if self._mesh_versions.get(id(mesh), mesh.version) != mesh.version:
+            self._upload_again(mesh)
         key = (id(program), id(mesh))
         vao = self._mesh_vaos.get(key)
         if vao is None:
@@ -335,6 +339,7 @@ class Renderer:
             if buffer is None:
                 buffer = self.ctx.buffer(mesh.vertices.tobytes())
                 self._mesh_buffers[id(mesh)] = buffer
+                self._mesh_versions[id(mesh)] = mesh.version
             layout = (buffer, "3f 2f 3f", "in_position", "in_uv", "in_normal")
             vao = self._mesh_vaos[key] = self.ctx.vertex_array(
                 program,
@@ -342,6 +347,18 @@ class Renderer:
                 skip_errors=True,  # a shadow program may only read positions
             )
         return vao
+
+    def _upload_again(self, mesh) -> None:
+        """A mesh changed since its buffer was filled (Mesh.update)."""
+        buffer = self._mesh_buffers[id(mesh)]
+        self._mesh_versions[id(mesh)] = mesh.version
+        if buffer.size == mesh.vertices.nbytes:
+            buffer.orphan()  # a fresh block: writing to one in use waits for the GPU
+            buffer.write(np.ascontiguousarray(mesh.vertices))
+            return
+        for key in [k for k in self._mesh_vaos if k[1] == id(mesh)]:
+            self._mesh_vaos.pop(key).release()
+        self._mesh_buffers.pop(id(mesh)).release()
 
     @staticmethod
     def _sprite_axes(sprite: Sprite3D, facing: glm.vec3) -> tuple[glm.vec3, glm.vec3]:

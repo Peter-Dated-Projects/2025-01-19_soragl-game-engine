@@ -23,9 +23,19 @@ Color = tuple[float, float, float, float]
 
 @dataclass(eq=False)
 class Mesh:
-    """Unindexed float32 vertices, (n, 8): position, uv, normal (the OBJ loader's format)."""
+    """Unindexed float32 vertices, (n, 8): position, uv, normal (the OBJ loader's format).
+
+    For one that changes shape (cloth, water), call `update` instead of making a new Mesh
+    each frame: the renderer keeps a GPU buffer per Mesh until it's released.
+    """
 
     vertices: np.ndarray
+    version: int = 0  # goes up with each update, so the renderer knows to upload again
+
+    def update(self, vertices: np.ndarray) -> None:
+        self.vertices = vertices
+        self.version += 1
+        self.__post_init__()
 
     @classmethod
     def from_model(cls, model: ModelData) -> "Mesh":
@@ -71,9 +81,36 @@ class Mesh:
         d = [ox - hx, oy, oz - hz, 0, 0, 0, 1, 0]
         return cls(np.array([a, b, c, a, c, d], dtype="f4"))
 
+    @classmethod
+    def from_triangles(cls, points, triangles, two_sided: bool = False) -> "Mesh":
+        return cls(smooth_vertices(points, triangles, two_sided))
+
     def __post_init__(self):
         if self.vertices.ndim != 2 or self.vertices.shape[1] != FLOATS_PER_VERTEX:
             raise ValueError(f"Mesh vertices must be (n, 8), got {self.vertices.shape}")
+
+
+def smooth_vertices(points, triangles, two_sided: bool = False) -> np.ndarray:
+    """Mesh vertices for (n, 3) points joined by (m, 3) triangles, lit as one smooth
+    surface. `two_sided` adds the back faces, which the renderer otherwise skips."""
+    points = np.asarray(points, "f4")
+    triangles = np.asarray(triangles)
+    a, b, c = (points[triangles[:, i]] for i in range(3))
+    faces = np.cross(
+        b - a, c - a
+    )  # as long as the triangle is big, so big ones count more
+    corner = triangles.ravel()
+    normals = np.stack(
+        [np.bincount(corner, np.repeat(f, 3), len(points)) for f in faces.T], 1
+    )
+    normals /= np.linalg.norm(normals, axis=1, keepdims=True) + 1e-12
+    out = np.zeros((len(corner) * (2 if two_sided else 1), FLOATS_PER_VERTEX), "f4")
+    front = out[: len(corner)]
+    front[:, :3], front[:, 5:] = points[corner], normals[corner]
+    if two_sided:
+        out[len(corner) :] = front[::-1]  # backwards turns the triangles round
+        out[len(corner) :, 5:] *= -1
+    return out
 
 
 @dataclass
