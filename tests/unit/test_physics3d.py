@@ -76,14 +76,17 @@ def test_drawing_blends_the_last_two_steps():
 
 def test_a_world_is_freed_when_dropped():
     """Games build one per level; Rapier must not keep it alive."""
-    world = World()
-    floor = ground(world)
-    world.watch(world.body(floor).colliders[0], lambda phase, other: None)
-    character = Character(world, (0, 0, 0))
-    world.before_step.append(lambda dt: character.move((0, 0, 0), dt))
-    run(world, 0.1)
-    gone = weakref.ref(world)
-    del world, character
+
+    def play():
+        world = World()
+        floor = ground(world)
+        world.watch(world.body(floor).colliders[0], lambda phase, other: None)
+        character = Character(world, (0, 0, 0))
+        world.before_step.append(lambda dt: character.move((0, 0, 0), dt))
+        run(world, 0.1)
+        return weakref.ref(world)
+
+    gone = play()
     gc.collect()
     assert gone() is None
 
