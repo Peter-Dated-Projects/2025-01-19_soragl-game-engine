@@ -1,5 +1,6 @@
 """The physics world: Rapier on a fixed timestep, with callbacks, queries and rolling."""
 
+import weakref
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -45,7 +46,10 @@ class World:
         self.rapier = rp.PhysicsWorld(gravity=gravity)
         self.rapier.integration_parameters.dt = step
         self.rapier.set_num_threads(threads)
-        self.rapier.event_handler = self.rapier.physics_hooks = self
+        # weak: Python can't see references held by Rust, so a world that Rapier pointed
+        # back to would never be freed
+        me = weakref.proxy(self)
+        self.rapier.event_handler = self.rapier.physics_hooks = me
         self.clock = FixedStepClock(step, max_steps)
         self.before_step: list[Callable[[float], None]] = []
         self._before: dict = {}  # poses one step ago, of the bodies that were awake
