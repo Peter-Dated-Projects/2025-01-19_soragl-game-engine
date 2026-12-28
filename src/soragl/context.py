@@ -240,17 +240,8 @@ def _frame_3d():
     state.gl_framebuffer().clear(*state.config.background_color, depth=1.0)
     state.framebuffer_surface.fill(state.config.background_color)
 
-    # holding E shows the post-processing pass (depth visualisation)
-    if state.input_handler.get_keyboard_pressed(pygame.K_e):
-        state.gl_framebuffer.use_framebuffer()
-        _update_game()
-        state.gl_context.screen.use()
-        state.gl_framebuffer.get_color_attachments()[0].use(location=1)
-        state.gl_framebuffer.get_depth_attachment().use(location=2)
-        state.gl_framebuffer_rendering_manifold.handle()
-    else:
-        state.gl_context.screen.use()
-        _update_game()
+    state.gl_context.screen.use()
+    _update_game()
 
 
 def _shutdown():
