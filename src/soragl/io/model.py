@@ -1,6 +1,7 @@
 """Wavefront .obj / .mtl parsing into GPU-ready vertex data."""
 
 import logging
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -12,6 +13,9 @@ VERTEX_FORMAT = "3f 2f 3f"
 """moderngl buffer format of `ModelData.vertices`: position, uv, normal."""
 
 FLOATS_PER_VERTEX = 8
+
+# neighbouring lines that start with the same word
+_RUNS = re.compile(r"^[ \t]*+(\S++)(?:.*+\n[ \t]*+\1(?=\s))*+.*+", re.MULTILINE)
 
 
 @dataclass(frozen=True)
@@ -66,6 +70,92 @@ def parse_obj(text: str, base_dir: Path | None = None) -> ModelData:
     Polygons are fan-triangulated (so they must be convex). Missing normals
     become flat face normals and missing uvs become (0, 0).
     """
+    return _parse_plain(text, base_dir) or _parse_any(text, base_dir)
+
+
+def _parse_plain(text: str, base_dir: Path | None) -> ModelData | None:
+    """Parse the .obj text most exporters write, about 10 times as fast as `_parse_any`:
+    all corners `v//vn` or all `v/vt/vn`, with positive indices. None if it's any other
+    kind, or has a mistake in it."""
+    blocks: dict[str, list[str]] = {"v": [], "vt": [], "vn": [], "f": []}
+    libraries: list[str] = []
+    switches: list[tuple[str | None, int]] = [(None, 0)]  # material, faces before it
+    face_count = 0
+    for run in _RUNS.finditer(text):
+        keyword, block = run[1], run[0]
+        if keyword in blocks:
+            blocks[keyword].append(block)
+            if keyword == "f":
+                face_count += block.count("\n") + 1
+        elif keyword in ("usemtl", "mtllib"):
+            for line in block.split("\n"):
+                args = line.split("#", 1)[0].split()[1:]
+                if keyword == "mtllib":
+                    libraries += args
+                else:
+                    switches.append((args[0] if args else None, face_count))
+
+    faces = "\n".join(blocks["f"])
+    slashes, doubles = faces.count("/"), faces.count("//")
+    if not slashes or doubles not in (0, slashes / 2):
+        return None
+    keywords = ("v", "vn") if doubles else ("v", "vt", "vn")
+    corners = _table(
+        faces.replace("/", " "), "f", len(keywords), slashes // 2, np.int64
+    )
+    if corners is None or corners.min() < 1:
+        return None
+
+    # split each face into a fan of triangles round its first corner
+    raw = np.frombuffer(faces.encode(), np.uint8)
+    ends = np.append(np.flatnonzero(raw == ord("\n")), len(raw))
+    slashes_before = np.searchsorted(np.flatnonzero(raw == ord("/")), ends)
+    sides, odd = np.divmod(np.diff(slashes_before, prepend=0), 2)
+    if odd.any() or sides.min() < 3:
+        return None
+    fans = sides - 2
+    fan_ends = np.cumsum(fans)
+    first = np.repeat(np.cumsum(sides) - sides, fans)
+    second = first + 1 + np.arange(len(first)) - np.repeat(fan_ends - fans, fans)
+    order = np.stack([first, second, second + 1], axis=1).reshape(-1)
+
+    vertices = np.zeros((len(order), FLOATS_PER_VERTEX), dtype=np.float32)
+    columns = {"v": slice(0, 3), "vt": slice(3, 5), "vn": slice(5, 8)}
+    for keyword, index in zip(keywords, corners.T, strict=True):
+        lines = "\n".join(blocks[keyword])
+        column = columns[keyword]
+        width = column.stop - column.start
+        values = _table(lines, keyword, width, lines.count("\n") + 1, np.float64)
+        if values is None or index.max() > len(values):
+            return None
+        vertices[:, column] = values.astype(np.float32)[index[order] - 1]
+
+    row = 3 * np.append(0, fan_ends)
+    starts = [int(row[faces_before]) for _, faces_before in switches]
+    groups = [
+        MeshGroup(material, start, end - start)
+        for (material, _), start, end in zip(
+            switches, starts, [*starts[1:], len(order)], strict=True
+        )
+        if end > start
+    ]
+    materials: dict[str, Material] = {}
+    for name in libraries if base_dir is not None else ():
+        materials.update(_load_mtl(base_dir / name))
+    return ModelData(vertices=vertices, groups=groups, materials=materials)
+
+
+def _table(lines: str, keyword: str, width: int, rows: int, dtype) -> np.ndarray | None:
+    """The numbers after each `keyword`, or None if there aren't exactly rows x width."""
+    try:
+        numbers = np.fromstring(lines.replace(keyword, " "), dtype, sep=" ")
+    except (ValueError, DeprecationWarning):  # numpy's answer to anything but numbers
+        return None
+    return numbers.reshape(rows, width) if len(numbers) == rows * width else None
+
+
+def _parse_any(text: str, base_dir: Path | None) -> ModelData:
+    """Parse any .obj text line by line, naming the line of a mistake."""
     positions: list[tuple[float, float, float]] = []
     uvs: list[tuple[float, float]] = []
     normals: list[tuple[float, float, float]] = []
