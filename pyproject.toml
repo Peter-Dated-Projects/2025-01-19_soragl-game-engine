@@ -51,6 +51,10 @@ filterwarnings = ["ignore:builtin type .* has no __module__ attribute:Deprecatio
 [tool.ruff]
 src = ["src", "tests", "examples"]
 
+[tool.ruff.format]
+# the README's code samples are laid out by hand
+exclude = ["*.md"]
+
 [tool.ruff.lint]
 # PLW1514: text files opened without encoding= read as cp1252 on Windows
 select = ["E", "F", "N", "W", "PLW1514"]
