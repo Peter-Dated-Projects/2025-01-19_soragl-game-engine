@@ -15,7 +15,8 @@ examples/, your game
 ```
 
 Dependencies point downward. `io/`, `sim/` and `audio/spatial.py` import nothing from the
-rest of the engine, which is why they are unit-tested without a window.
+rest of the engine, and `physics3d/` only `sim/`, which is why they are unit-tested without
+a window.
 
 ## Config and state
 
@@ -95,6 +96,29 @@ Shutdown: game states, shader programs, buffers, VAOs, framebuffers, then `audio
   (`a`, stats ending in `_add`), plus unlock flags.
 - `PhaseCycle` runs repeating phases (seasons, day and night) whose numeric properties
   blend into the next phase near the end of each one.
+
+## 3D physics
+
+`soragl.physics3d` wraps Rapier (Rust) instead of solving in Python: 1,000 stacked boxes
+take about 1 ms a step on an M2, which numpy can't come near. It imports only `soragl.sim`,
+so it runs headless, and it is unrelated to the 2D `soragl.physics`.
+
+`World.advance(frame_time)` feeds `FixedStepClock`; each fixed step does, in order:
+
+1. `before_step` callbacks: character moves, forces.
+2. Rolling resistance, from the last step's contact impulses.
+3. Rapier: broad phase (BVH), narrow phase (persistent, warm-started manifolds), 4 solver
+   substeps with gyroscopic forces, CCD, islands and sleeping.
+4. Contact callbacks, sorted by collider so that every run calls them in the same order.
+
+`World.matrix` blends the last two steps by `clock.alpha`. The same steps give the same
+bits on the same build of Rapier; its wheels don't promise that across platforms, so sync
+networked physics with `soragl.net`'s authority model, not lockstep.
+
+`Character` uses Rapier's collide-and-slide but climbs steps and finds the ground itself:
+Rapier's autostep got 30 of 250 random stairs wrong with a capsule, and climbed 0.57 m
+ledges with a 0.4 m limit. Its shape casts can also miss a very wide box within a
+millimetre of its centre line, hence the ray in `_find_ground`.
 
 ## Resources
 
