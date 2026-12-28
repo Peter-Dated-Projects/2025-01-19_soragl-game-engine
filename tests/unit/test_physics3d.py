@@ -54,9 +54,23 @@ def test_the_frame_rate_does_not_change_the_simulation():
     assert slow.rapier.snapshot() == fast.rapier.snapshot()  # to the last bit
 
 
+@pytest.mark.parametrize("step", [1 / 60, 1 / 120, 1 / 50])
+def test_no_delta_time_is_lost_up_to_the_longest_frame(step):
+    world = World(step=step)
+    rng = np.random.default_rng(0)
+    frames = [
+        *rng.uniform(0.001, 0.1, 300),
+        *[0.1] * 100,
+    ]  # the engine caps frames at 0.1
+    for frame in frames:
+        world.advance(frame)
+        assert 0 <= world.clock.alpha < 1
+    assert world.clock.time == pytest.approx(sum(frames), abs=step)
+
+
 def test_a_stall_is_dropped_instead_of_caught_up():
-    world = World(max_steps=4)
-    assert world.advance(10.0) == 4
+    world = World()
+    assert world.advance(10.0) == 7
     assert world.advance(0.0) == 0
 
 

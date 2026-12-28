@@ -1,5 +1,6 @@
 """The physics world: Rapier on a fixed timestep, with callbacks, queries and rolling."""
 
+import math
 import weakref
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -40,7 +41,8 @@ class World:
         self,
         gravity=(0.0, -9.81, 0.0),
         step: float = 1 / 60,
-        max_steps: int = 4,  # per frame; a slower frame drops the rest and slows time down
+        longest_frame: float = 0.1,  # seconds, as EngineConfig.max_delta_time: up to here
+        # no time is lost, however slow the frames; beyond it, the rest is dropped
         threads: int = 1,  # waking a thread pool costs more than a game-sized step
     ):
         self.rapier = rp.PhysicsWorld(gravity=gravity)
@@ -50,7 +52,8 @@ class World:
         # back to would never be freed
         me = weakref.proxy(self)
         self.rapier.event_handler = self.rapier.physics_hooks = me
-        self.clock = FixedStepClock(step, max_steps)
+        # one more step than fits, as the frame before may have left most of one over
+        self.clock = FixedStepClock(step, math.ceil(longest_frame / step - 1e-6) + 1)
         self.before_step: list[Callable[[float], None]] = []
         self._before: dict = {}  # poses one step ago, of the bodies that were awake
         self._rolling: dict = {}
