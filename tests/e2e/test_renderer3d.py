@@ -174,9 +174,11 @@ def test_read_pixels_works_whatever_the_target(gl_context):
 def test_release_frees_everything_and_is_safe_twice(gl_context):
     renderer = Renderer(gl_context, SIZE, pixel_scale=2)
     renderer.render(Scene(meshes=[MeshInstance(Mesh.box())]), front_camera())
+    # the shadow and colour passes draw from the same upload
+    assert len(renderer._mesh_vaos) == 2 and len(renderer._mesh_buffers) == 1
     renderer.release()
     renderer.release()
-    assert not renderer._mesh_vaos and not renderer._owned
+    assert not (renderer._mesh_vaos or renderer._mesh_buffers or renderer._owned)
 
 
 def test_recorder_needs_ffmpeg(monkeypatch, tmp_path):
