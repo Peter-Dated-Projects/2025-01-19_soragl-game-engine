@@ -21,6 +21,7 @@ except ImportError as error:
     ) from error
 
 from soragl.physics3d.character import Character
+from soragl.physics3d.water import Water
 from soragl.physics3d.world import Hit, World
 
-__all__ = ["Character", "Hit", "World"]
+__all__ = ["Character", "Hit", "Water", "World"]

@@ -224,3 +224,23 @@ def test_recorder_writes_an_image_sequence(gl_context, tmp_path):
     ]
     with pytest.raises(ValueError), FrameRecorder(tmp_path / "x.mp4", SIZE) as recorder:
         recorder.write(np.zeros((2, 2, 3), np.uint8))
+
+
+def test_an_updated_mesh_looks_like_a_new_one(gl_context):
+    camera = front_camera()
+    red = Material((1, 0, 0, 1), unlit=True)
+    small, wide = Mesh.box((2, 2, 1)).vertices, Mesh.box((4, 2, 1)).vertices
+    taller = np.concatenate([wide, Mesh.box((4, 2, 1), (0, 2, 0)).vertices])
+    mesh = Mesh(small)
+    scene = Scene(meshes=[MeshInstance(mesh, red)])
+    kept = Renderer(gl_context, SIZE, pixel_scale=1)
+    kept.render(scene, camera)
+    before = kept.read_pixels()
+    for vertices in (wide, taller):  # the same size of buffer, then a bigger one
+        mesh.update(vertices)
+        kept.render(scene, camera)
+        fresh = Scene(meshes=[MeshInstance(Mesh(vertices), red)])
+        assert not np.array_equal(kept.read_pixels(), before)
+        assert np.array_equal(kept.read_pixels(), render(gl_context, fresh, camera))
+    kept.release()
+    assert gl_context.error == "GL_NO_ERROR"

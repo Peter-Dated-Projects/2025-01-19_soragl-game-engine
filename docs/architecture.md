@@ -15,8 +15,8 @@ examples/, your game
 ```
 
 Dependencies point downward. `io/`, `sim/` and `audio/spatial.py` import nothing from the
-rest of the engine, and `physics3d/` only `sim/`, which is why they are unit-tested without
-a window.
+rest of the engine, and `physics3d/` only `sim/` and `graphics/scene3d.py`, which is why
+they are unit-tested without a window.
 
 ## Config and state
 
@@ -100,8 +100,9 @@ Shutdown: game states, shader programs, buffers, VAOs, framebuffers, then `audio
 ## 3D physics
 
 `soragl.physics3d` wraps Rapier (Rust) instead of solving in Python: 1,000 stacked boxes
-take about 1 ms a step on an M2, which numpy can't come near. It imports only `soragl.sim`,
-so it runs headless, and it is unrelated to the 2D `soragl.physics`.
+take about 1 ms a step on an M2, which numpy can't come near. It imports only `soragl.sim`
+and the plain data in `graphics/scene3d.py`, so it runs headless,
+and it is unrelated to the 2D `soragl.physics`.
 
 `World.advance(frame_time)` feeds `FixedStepClock`; each fixed step does, in order:
 
@@ -119,6 +120,24 @@ networked physics with `soragl.net`'s authority model, not lockstep.
 Rapier's autostep got 30 of 250 random stairs wrong with a capsule, and climbed 0.57 m
 ledges with a 0.4 m limit. Its shape casts can also miss a very wide box within a
 millimetre of its centre line, hence the ray in `_find_ground`.
+
+### Water
+
+`Water` is a height field that bodies float in, not particles: a numpy particle fluid took
+4.7 ms a step for 300 particles, before touching a rigid body. Every shape is cut once into
+up to 27 pieces, and all the pieces of all the bodies are pushed on in one numpy pass:
+about 0.4 ms for 10 moving floaters and 1 ms for 50 on an M2, and next to nothing once they
+sleep. Its step is ordered to be stable, and `tests/unit/test_water.py` fails if it isn't:
+
+1. The volume each body pushes aside, measured against still water, raises the surface.
+2. Lift comes from that new surface and from where each piece will be at the end of the
+   step. It's applied as `gravity_scale`, because an impulse would never quite cancel the
+   gravity that Rapier spreads over its substeps, and nothing would ever sleep.
+3. Drag takes away an exact share of the speed (`1 - exp(-rate * dt)`), so it can't overshoot.
+4. The waves move on, capped at half a cell a step.
+
+A `Mesh` that changes shape (water, cloth) calls `Mesh.update`; the renderer then fills a
+fresh block of its buffer, which doesn't wait for the GPU.
 
 ## Resources
 

@@ -103,12 +103,17 @@ class World:
     def collider(self, handle: rp.ColliderHandle) -> rp.Collider:
         return self.rapier.colliders[handle]
 
+    @property
+    def alpha(self) -> float:
+        """How far the picture is from the step before (0) to the last one (1)."""
+        return min(1.0, self.clock.alpha)
+
     def matrix(self, handle: rp.RigidBodyHandle) -> glm.mat4:
         """Where to draw the body: between its last two steps."""
         pose = self.body(handle).position
         before = self._before.get(handle)
         if before is not None:
-            pose = before.lerp_slerp(pose, min(1.0, self.clock.alpha))
+            pose = before.lerp_slerp(pose, self.alpha)
         turn = pose.rotation
         matrix = glm.mat4_cast(glm.quat(turn.w, turn.i, turn.j, turn.k))
         matrix[3] = glm.vec4(*pose.translation, 1)
