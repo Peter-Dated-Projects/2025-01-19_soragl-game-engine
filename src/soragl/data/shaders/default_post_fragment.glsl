@@ -57,9 +57,6 @@ vec3 depthHeatMap(float depth) {
 }
 
 void main() {
-
-    color = texture(u_textures[int(f_tex)], f_uv) * sin(gl_FragCoord.x / 2.0);
-
     // Get raw depth from depth buffer
     float depth = texture(u_textures[1], f_uv).r;
 
