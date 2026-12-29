@@ -197,6 +197,8 @@ costs 0.5 to 1 ms a step on an M2. `tethers` stops hanging cloth from sagging.
 - Apply forces in `before_step`. `add_force` stays on until `reset_forces`; impulses don't.
 - `world.set_grip(collider, 1.5)` makes static friction 1.5 times the dynamic one.
 - For joints, snapshots and everything else, use `world.rapier`.
+- Rapier is under the Apache 2.0 license, so you can sell games that use it. Ship its license with
+  them: `src/soragl/physics3d/LICENSE-rapier.txt`, which is also in the installed package.
 
 ### Multiplayer
 
