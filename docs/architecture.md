@@ -15,8 +15,8 @@ examples/, your game
 ```
 
 Dependencies point downward. `io/`, `sim/` and `audio/spatial.py` import nothing from the
-rest of the engine, `havok/` only `sim/`, and `physics3d/` only `sim/` and
-`graphics/scene3d.py`, which is why they are unit-tested without a window.
+rest of the engine, and `physics3d/` only `sim/` and `graphics/scene3d.py`, which is why
+they are unit-tested without a window.
 
 ## Config and state
 
@@ -154,21 +154,6 @@ raising the version pin, and trust the tests in `tests/unit/test_cloth.py`.
 
 A `Mesh` that changes shape (water, cloth) calls `Mesh.update`; the renderer then fills a
 fresh block of its buffer, which doesn't wait for the GPU.
-
-`soragl.havok` is a second 3D engine beside it, not a layer over both: their shapes, joints and
-handles differ, and only Rapier has the soft bodies that `Cloth` needs. How it works:
-
-- `HavokPhysics.wasm` is a copy from the npm package `@babylonjs/havok` (version in `library.py`),
-  with its MIT license next to it. To update it, replace the file and run the tests.
-- The file describes its own functions, structs and enums as it starts, for JavaScript to bind
-  (Emscripten's embind). `Library` reads those descriptions, so nothing is written out by hand.
-- One `Library` serves the whole program. Every `World` in it is freed with its Python object.
-- Havok accepts the id of a released body and reads freed memory. `World.remove` sets `Body.id`
-  to 0, which Havok refuses. Keep the `Body`, not the number.
-- A call costs about 20 us, so `World.step` copies every transform at once and `matrix` makes no
-  calls.
-- WebAssembly rounds alike everywhere. `test_every_computer_gets_the_same_answer` pins that with a
-  hash, on ARM and x86 and all three systems. A new `.wasm` may change the hash.
 
 ## Resources
 
