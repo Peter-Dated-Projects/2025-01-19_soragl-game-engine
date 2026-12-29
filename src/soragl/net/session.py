@@ -19,6 +19,16 @@ from soragl.net.transport import Transport
 PROTOCOL = 1
 HELLO, WELCOME, REJECT, ROSTER, PING, PONG, GAME, BYE = range(1, 9)
 _TIME = struct.Struct("!d")
+# what reading a broken message can raise. RecursionError: JSON nested too deep
+MALFORMED = (
+    ValueError,
+    LookupError,
+    TypeError,
+    AttributeError,
+    OverflowError,
+    RecursionError,
+    struct.error,
+)
 HELLO_TIMEOUT = 5.0  # seconds a connected peer has to introduce itself
 PING_EVERY = 1.0
 
@@ -148,13 +158,7 @@ class HostSession(Session):
             elif ev.data:
                 try:
                     self._message(ev.peer, ev.data, ev.reliable, out)
-                except (
-                    ValueError,
-                    UnicodeDecodeError,
-                    KeyError,
-                    TypeError,
-                    struct.error,
-                ):
+                except MALFORMED:
                     self._refuse(ev.peer, "malformed message")
                     self._left(ev.peer, out, "malformed message")
         for peer, since in list(self._waiting.items()):
@@ -282,13 +286,7 @@ class ClientSession(Session):
             elif ev.data:
                 try:
                     self._message(ev.data, ev.reliable, out)
-                except (
-                    ValueError,
-                    UnicodeDecodeError,
-                    KeyError,
-                    TypeError,
-                    struct.error,
-                ):
+                except MALFORMED:
                     out.append(
                         SessionEvent("closed", reason="malformed message from host")
                     )

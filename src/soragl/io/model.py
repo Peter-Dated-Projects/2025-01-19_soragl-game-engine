@@ -180,11 +180,11 @@ def _parse_any(text: str, base_dir: Path | None) -> ModelData:
         keyword, args = parts[0], parts[1:]
 
         if keyword == "v":
-            positions.append(_floats(args[:3], line_number))
+            positions.append(_floats(args, 3, line_number))
         elif keyword == "vt":
-            uvs.append(_floats(args[:2], line_number))
+            uvs.append(_floats(args, 2, line_number))
         elif keyword == "vn":
-            normals.append(_floats(args[:3], line_number))
+            normals.append(_floats(args, 3, line_number))
         elif keyword == "f":
             corners = [
                 _resolve_corner(arg, positions, uvs, normals, line_number)
@@ -210,13 +210,15 @@ def _parse_any(text: str, base_dir: Path | None) -> ModelData:
     return ModelData(vertices=vertices, groups=groups, materials=materials)
 
 
-def _floats(tokens: list[str], line_number: int) -> tuple[float, ...]:
+def _floats(tokens: list[str], count: int, line_number: int) -> tuple[float, ...]:
+    """The first `count` tokens as numbers; any after them are ignored."""
     try:
-        return tuple(float(token) for token in tokens)
+        numbers = tuple(float(token) for token in tokens[:count])
     except ValueError:
-        raise ValueError(
-            f"line {line_number}: expected numbers, got {tokens}"
-        ) from None
+        numbers = ()
+    if len(numbers) < count:
+        raise ValueError(f"line {line_number}: expected {count} numbers, got {tokens}")
+    return numbers
 
 
 def _resolve_corner(token, positions, uvs, normals, line_number):
@@ -226,7 +228,10 @@ def _resolve_corner(token, positions, uvs, normals, line_number):
     def pick(values, field_index):
         if field_index >= len(fields) or not fields[field_index]:
             return None
-        index = int(fields[field_index])
+        try:
+            index = int(fields[field_index])
+        except ValueError:
+            raise ValueError(f"line {line_number}: bad corner {token!r}") from None
         index = index - 1 if index > 0 else len(values) + index
         if not 0 <= index < len(values):
             raise ValueError(
@@ -234,6 +239,8 @@ def _resolve_corner(token, positions, uvs, normals, line_number):
             )
         return values[index]
 
+    if not fields[0]:
+        raise ValueError(f"line {line_number}: bad corner {token!r}")
     return pick(positions, 0), pick(uvs, 1), pick(normals, 2)
 
 
@@ -252,7 +259,7 @@ def _triangle(a, b, c):
 
 
 def _load_mtl(path: Path) -> dict[str, Material]:
-    if not path.exists():
+    if not path.is_file():
         logger.warning("material library %s not found", path)
         return {}
 
@@ -265,15 +272,21 @@ def _load_mtl(path: Path) -> dict[str, Material]:
         if name is not None:
             materials[name] = Material(name, color, diffuse_map)
 
-    for raw in path.read_text(encoding="utf-8").splitlines():
+    lines = path.read_text(encoding="utf-8").splitlines()
+    for line_number, raw in enumerate(lines, start=1):
         parts = raw.split("#", 1)[0].split()
         if not parts:
             continue
+        if parts[0] in ("newmtl", "map_Kd") and len(parts) < 2:
+            raise ValueError(f"{path.name} line {line_number}: {parts[0]} needs a name")
         if parts[0] == "newmtl":
             save()
             name, color, diffuse_map = parts[1], (1.0, 1.0, 1.0), None
         elif parts[0] == "Kd":
-            color = tuple(float(v) for v in parts[1:4])
+            try:
+                color = _floats(parts[1:], 3, line_number)
+            except ValueError as error:
+                raise ValueError(f"{path.name} {error}") from None
         elif parts[0] == "map_Kd":
             diffuse_map = path.parent / parts[-1]
     save()
