@@ -65,7 +65,6 @@ working version that circles a sound around you.
 | Audio | `soragl.audio` | Buses, voice pool with priorities, music, distance models, stereo panning. |
 | Physics (2D) | `soragl.physics` | AABB and Box2D-backed colliders, SAT detection and resolution. |
 | Physics (3D) | `soragl.physics3d` | Headless, on [Rapier](https://rapier.rs): rigid bodies, rolling, CCD, contact callbacks, queries, a walking character, water, cloth. Optional extra. |
-| Physics (3D), Havok | `soragl.havok` | Headless, on Havok's free web build: rigid bodies, sensors, layers, ray casts, contact callbacks, and every Havok function. The same result on every computer. |
 | Simulation | `soragl.sim` | Headless: fixed-step clock, seeded noise, grid flow fields, stat modifiers, phase cycles. |
 | 2.5D rendering | `soragl.graphics.renderer3d`, `scene3d`, `shot`, `animation`, `recorder` | Lit toon meshes, flat sprites in 3D, shadows, particles, camera shots (orbit, roll, perspective, dolly zoom, framing), keyframe animation, headless video export. |
 
@@ -198,38 +197,6 @@ costs 0.5 to 1 ms a step on an M2. `tethers` stops hanging cloth from sagging.
 - Apply forces in `before_step`. `add_force` stays on until `reset_forces`; impulses don't.
 - `world.set_grip(collider, 1.5)` makes static friction 1.5 times the dynamic one.
 - For joints, snapshots and everything else, use `world.rapier`.
-
-### Havok
-
-`soragl.havok` runs [Havok](https://www.havok.com) with the same fixed steps. It installs with
-the engine, Intel Macs included.
-
-```python
-from soragl import havok
-
-world = havok.World()
-world.add(havok.box(100, 1, 100), at=(0, -0.5, 0), kind="static")
-crate = world.add(havok.box(1, 1, 1), at=(0, 5, 0), density=400, bounce=0.2)
-world.watch(crate, lambda phase, other: print(phase, other))
-
-world.advance(state.delta_time)  # once per frame
-mesh_instance.model = world.matrix(crate)
-crate.push((0, 900, 0))  # kg m/s
-hit = world.raycast(origin=(0, 10, 0), direction=(0, -1, 0))  # .body, .distance, .point
-```
-
-| | `soragl.havok` | `soragl.physics3d` (Rapier) |
-| --- | --- | --- |
-| 100 and 1,000 moving boxes, a step (M2) | 0.24 and 3.0 ms | 0.11 and 1.2 ms |
-| Same result on every computer | Yes, to the last bit | Only on the same build |
-| Water, cloth, walking character, rolling resistance | No | Yes |
-| Intel Mac | Yes | No |
-
-- It's the WebAssembly build that Babylon.js publishes under the MIT license, not the paid
-  C++ SDK. `wasmtime` runs it, and the first `World` takes about 0.3 s to load it.
-- Everything else Havok does (joints, motors, shape casts) is a function on `world.havok`,
-  named as in its [type definitions](https://www.npmjs.com/package/@babylonjs/havok), taking
-  `world.id` and `body.id`. Each call costs about 20 us, so don't make hundreds a frame.
 
 ### Multiplayer
 
@@ -389,7 +356,6 @@ src/soragl/
   graphics/    buffers, camera, shaders, textures, sprite sheets
   io/          input, resource manager, model loader
   physics/     2D: entities, interaction field, collision detection and resolution
-  havok/       3D: the Havok world, and the library that runs its WebAssembly
   physics3d/   3D: the Rapier world, the walking character, water, cloth
   net/         multiplayer: UDP and Steam transports, sessions, lockstep and authority
   sim/         headless simulation helpers (clock, noise, grid, modifiers, cycles)
