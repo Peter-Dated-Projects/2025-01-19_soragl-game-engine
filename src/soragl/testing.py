@@ -5,7 +5,6 @@ import types
 from contextlib import contextmanager
 from unittest import mock
 
-import moderngl
 import pygame
 
 from soragl import context, state
@@ -26,7 +25,7 @@ def _check_opengl() -> None:
         pygame.display.gl_set_attribute(name, value)
     pygame.display.set_mode((1, 1), FLAGS)
     try:
-        moderngl.create_context(require=330)
+        context.create_gl_context()
     except Exception as error:  # each platform raises its own
         raise pygame.error(f"no OpenGL 3.3: {error}") from error
     pygame.quit()
