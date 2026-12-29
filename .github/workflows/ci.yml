@@ -21,4 +21,12 @@ jobs:
       - run: uv sync --locked
       - run: uv run ruff check
       - run: uv run ruff format --check
-      - run: uv run pytest
+      # Mesa draws without a GPU and xvfb is its screen, so the OpenGL tests run here.
+      # With SORAGL_REQUIRE_GL they fail instead of skipping if that ever breaks.
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb libgl1 libgl1-mesa-dri libglx-mesa0
+          SORAGL_REQUIRE_GL=1 xvfb-run -a uv run pytest
+      - if: runner.os != 'Linux'
+        run: uv run pytest

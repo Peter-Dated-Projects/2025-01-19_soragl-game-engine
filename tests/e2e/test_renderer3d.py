@@ -79,6 +79,29 @@ def test_box_casts_a_shadow_on_the_ground(gl_context):
     assert shadowed < lit * 0.7, (shadowed, lit)
 
 
+def test_light_adds_up_and_never_makes_a_surface_brighter_than_it_is(gl_context):
+    """Ambient plus key light, for a floor lit from straight above to edge on."""
+    camera = Camera3D(
+        0, orthogonal=True, ortho_height=20, width=SIZE[0], height=SIZE[1]
+    )
+    Shot([Key(0, (0, 0, 0), yaw=0, pitch=89, height=20)]).apply(camera, 0)
+    colour = np.array([0.8, 0.5, 0.2])
+    for degrees in (0, 30, 60, 85, 120):  # the last one shines from below
+        angle = np.radians(degrees)
+        light = DirectionalLight(
+            direction=(np.sin(angle), -np.cos(angle), 0),
+            color=(0.6, 0.6, 0.6),
+            ambient=(0.4, 0.4, 0.4),
+        )
+        floor = MeshInstance(
+            Mesh.plane(40, 40), Material((*colour, 1)), cast_shadow=False
+        )
+        scene = Scene(meshes=[floor], light=light, toon_bands=0)
+        wanted = colour * (0.4 + 0.6 * max(0, np.cos(angle)))
+        pixels = render(gl_context, scene, camera) / 255
+        assert pixels == pytest.approx(np.broadcast_to(wanted, pixels.shape), abs=0.01)
+
+
 def test_rendering_is_deterministic(gl_context):
     def frame():
         emitter = ParticleEmitter((0, 1, 0), seed=7, size=(0.5, 0.5))

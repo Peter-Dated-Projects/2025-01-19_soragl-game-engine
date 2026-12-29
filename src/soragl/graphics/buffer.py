@@ -125,10 +125,9 @@ class RenderingManifold:
             return
         # set default variables into shader program
         if tex_uniform_name:
-            self.write_uniform(
-                self._tex_uniform_name,
-                np.array([i + 1 for i in range(tex_count)], dtype="int32"),
-            )
+            # the compiler drops the end of the array if the shader doesn't use it
+            kept = self._vao._shader_program[tex_uniform_name].array_length
+            self.write_uniform(tex_uniform_name, np.arange(1, kept + 1, dtype="int32"))
 
     def __on_clean__(self):
         if not self._vao:

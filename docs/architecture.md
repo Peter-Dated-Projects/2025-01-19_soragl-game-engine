@@ -183,8 +183,22 @@ silent by default. `soragl.system.log.configure(level)` prints to stderr.
 - `tests/unit/`: pure logic with no GL context (model parser, spatial audio math, resource
   manager, signals).
 - `tests/e2e/`: real objects. The `engine` fixture builds the engine's objects without
-  OpenGL, on SDL's dummy video and audio drivers. GPU tests use a standalone OpenGL context
-  and skip if the machine cannot create one.
+  OpenGL, on SDL's dummy video and audio drivers. GPU tests use a standalone OpenGL context.
+- `tests/e2e/test_engine_loop.py` plays the real loop, and the examples, through
+  `soragl.testing.hidden_window`: a window that never shows, and a clock that moves the same
+  amount every frame. Games can use it for their own tests:
+
+  ```python
+  with hidden_window(frames=60):  # closes the game after a second of game time
+      my_game.main()
+  ```
+
+- `tests/unit/test_fuzz.py` breaks model files and network messages at random, from fixed
+  seeds. A new file format or message belongs in it.
+- OpenGL tests skip where there's no OpenGL, unless `SORAGL_REQUIRE_GL` is set (CI on Linux):
+  then they fail. Try shaders on Mesa before shipping them; a Mac accepts code it refuses.
+- Warnings are errors. No test waits for a fixed time: it steps a clock, or polls until a
+  condition holds, with a limit.
 
 ## Known gaps
 

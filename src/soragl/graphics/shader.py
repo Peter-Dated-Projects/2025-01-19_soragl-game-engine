@@ -76,7 +76,6 @@ class ShaderProgram:
         tess_evaluation_shader: Shader = None,
     ):
         self._uuid = self.generate_shader_program_uuid()
-        self.cache(self)
 
         self._shaders = {
             "vertex": vertex_shader,
@@ -88,6 +87,7 @@ class ShaderProgram:
 
         self._program = None
         self.__create()
+        self.cache(self)  # after: one that didn't compile has nothing to clean up
 
     # ------------------------------------------------------------------------ #
     # logic

@@ -105,6 +105,37 @@ def test_a_world_is_freed_when_dropped():
     assert gone() is None
 
 
+# where a ball that rolls off a ramp into a crate is, and the crate, every half second
+GOLDEN = [
+    [(-5.0, 2.7635), (2.0, 0.3999)],
+    [(-4.0429, 2.3735), (2.0, 0.3999)],
+    [(-2.596, 1.7609), (2.0, 0.3999)],
+    [(-0.5723, 0.9043), (2.0, 0.3999)],
+    [(1.289, 0.396), (2.0804, 0.3992)],
+    [(1.3073, 0.2999), (2.1008, 0.3999)],
+]
+
+
+def test_a_known_scene_still_plays_out_the_same():
+    """Catches what no single law does: a Rapier upgrade or a changed default that shifts
+    how games feel. Update GOLDEN only when that's what you meant to do, and say why."""
+    world = World()
+    ground(world)
+    ramp = rp.Collider.cuboid(3, 0.1, 2).translation((-3, 1.5, 0))
+    world.add(rp.RigidBody.fixed(), ramp.rotation((0, 0, -0.4)))
+    ball = rp.Collider.ball(0.3).restitution(0.6)
+    things = [
+        world.add(dynamic(-5, 4, 0), ball, rolling=0.01),
+        world.add(dynamic(2, 0.4, 0), rp.Collider.cuboid(0.4, 0.4, 0.4)),
+    ]
+    for i, wanted in enumerate(GOLDEN):
+        run(world, 0.5)
+        for handle, at in zip(things, wanted, strict=True):
+            # 5 mm: other processors differ by about 0.1 mm
+            now = world.body(handle).translation
+            assert (now.x, now.y) == pytest.approx(at, abs=0.005), f"{(i + 1) / 2} s"
+
+
 # ---------------------------------------------------------------------------- bodies
 
 
