@@ -314,6 +314,7 @@ src/soragl/
   sim/         headless simulation helpers (clock, noise, grid, modifiers, cycles)
   system/      ECS core, world, game state, signals, animation, logging
   data/        shaders bundled with the package
+  testing.py   play your game in a hidden window, for its tests
 examples/      archer_demo (full demo), spatial_audio, net_demo, isekai_slice (2.5D clip)
 tests/         unit/ (pure logic) and e2e/ (real pygame, mixer and OpenGL objects)
 docs/          architecture.md
@@ -323,7 +324,7 @@ docs/          architecture.md
 
 ```bash
 uv sync                       # create .venv and install everything, including dev tools
-uv run pytest                 # tests (OpenGL tests skip when no GL context is available)
+uv run pytest                 # tests; the OpenGL ones skip without a display (Linux: xvfb-run)
 uv run ruff check             # lint
 uv run ruff format            # format
 uv run python examples/archer_demo/main.py

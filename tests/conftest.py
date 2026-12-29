@@ -11,11 +11,30 @@ import moderngl  # noqa: E402
 import pygame  # noqa: E402
 import pytest  # noqa: E402
 
-from soragl import state  # noqa: E402
+from soragl import state, testing  # noqa: E402
 from soragl.audio import engine as audio_engine  # noqa: E402
 from soragl.graphics import sprite_sheet, texture  # noqa: E402
 from soragl.io import resource_manager  # noqa: E402
 from soragl.system import animation, game_state, signal  # noqa: E402
+
+
+def no_opengl(error):
+    """Skip, except in CI, where a skipped test would go unnoticed."""
+    if os.environ.get("SORAGL_REQUIRE_GL"):
+        pytest.fail(f"SORAGL_REQUIRE_GL is set, but there's no OpenGL: {error}")
+    pytest.skip(f"no OpenGL context available: {error}")
+
+
+@pytest.fixture
+def hidden_window():
+    """`soragl.testing.hidden_window`, or a skip where there's no OpenGL. Give it to
+    `with`: `with hidden_window(frames=5): ...`"""
+    try:
+        with testing.hidden_window():
+            pass
+    except pygame.error as error:
+        no_opengl(error)
+    return testing.hidden_window
 
 
 @pytest.fixture
@@ -50,7 +69,7 @@ def gl_context():
     try:
         context = moderngl.create_standalone_context(require=330)
     except Exception as error:
-        pytest.skip(f"no OpenGL context available: {error}")
+        no_opengl(error)
     yield context
     context.release()
 

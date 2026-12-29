@@ -49,8 +49,12 @@ module-name = "soragl"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
-# Box2D's SWIG bindings warn on import; nothing we can act on
-filterwarnings = ["ignore:builtin type .* has no __module__ attribute:DeprecationWarning"]
+filterwarnings = [
+    # a deprecation is easier to fix the day it appears than the day it breaks
+    "error",
+    # Box2D's SWIG bindings warn on import; nothing we can act on
+    "ignore:builtin type .* has no __module__ attribute:DeprecationWarning",
+]
 
 [tool.ruff]
 src = ["src", "tests", "examples"]
