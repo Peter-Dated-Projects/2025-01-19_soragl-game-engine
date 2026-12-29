@@ -44,15 +44,19 @@ def messages(events, reliable=True):
 def test_reliable_messages_arrive_once_and_in_order_through_loss_and_reordering():
     host, client = connected_pair(loss=0.3, duplicate=0.2, jitter=0.03)
     sent = [f"msg {i}".encode() for i in range(2000)]
+    early = []  # what already arrives while sending
     for i, m in enumerate(sent):
         client.send(0, m)
         if i % 100 == 0:  # spread over several frames, as a game would
             client.poll()
-            host.poll()
+            early += host.poll()
     seen = pump(
-        host, client, until=lambda s: len(messages(s[0])) >= len(sent), seconds=30
+        host,
+        client,
+        until=lambda s: len(messages(early + s[0])) >= len(sent),
+        seconds=30,
     )
-    assert messages(seen[0]) == sent
+    assert messages(early + seen[0]) == sent
     host.close()
     client.close()
 
@@ -86,6 +90,8 @@ def test_rtt_is_measured():
         pump(host, client, until=lambda s: True)
         time.sleep(0.01)
     assert 0.0 <= client.rtt(0) < 0.1
+    host.close()
+    client.close()
 
 
 def test_connecting_to_nobody_times_out():

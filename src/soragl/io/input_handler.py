@@ -53,21 +53,29 @@ class InputHandler:
         # Update mouse position
         cls._mouse_position = pygame.mouse.get_pos()
 
-        # Reset scroll (will be updated by process_event)
-        cls._mouse_scroll = (0, 0)
-
-        # Clear text input buffer
-        cls._text_input_buffer.clear()
-
         # Update gamepad state
         cls._update_gamepads()
+
+    @classmethod
+    def begin_frame(cls):
+        """Clear what `process_event` accumulates (scroll, text) before a frame's events.
+
+        The engine calls this before polling events, so scroll and text typed this
+        frame survive until the next frame starts.
+        """
+        cls._mouse_scroll = (0, 0)
+        cls._text_input_buffer.clear()
 
     @classmethod
     def process_event(cls, event: pygame.event.Event):
         """Process pygame events for advanced input tracking.
         Call this in your event loop for scroll and text input support."""
         if event.type == pygame.MOUSEWHEEL:
-            cls._mouse_scroll = (event.x, event.y)
+            # several wheel events can arrive in one frame
+            cls._mouse_scroll = (
+                cls._mouse_scroll[0] + event.x,
+                cls._mouse_scroll[1] + event.y,
+            )
         elif event.type == pygame.TEXTINPUT:
             cls._text_input_buffer.append(event.text)
         elif event.type == pygame.JOYDEVICEADDED:

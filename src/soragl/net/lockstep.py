@@ -101,7 +101,7 @@ class Lockstep:
             if ev.kind == "message":
                 try:
                     self._message(ev.player, ev.data)
-                except (struct.error, ValueError):
+                except (struct.error, ValueError, IndexError):
                     if self.session.is_host:
                         self.session.kick(ev.player, "malformed game data")
                     else:

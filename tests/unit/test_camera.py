@@ -1,5 +1,5 @@
-import glm
 import pytest
+from pyglm import glm
 
 from soragl.graphics.camera import Camera3D
 

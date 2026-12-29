@@ -79,6 +79,29 @@ def test_box_casts_a_shadow_on_the_ground(gl_context):
     assert shadowed < lit * 0.7, (shadowed, lit)
 
 
+def test_light_adds_up_and_never_makes_a_surface_brighter_than_it_is(gl_context):
+    """Ambient plus key light, for a floor lit from straight above to edge on."""
+    camera = Camera3D(
+        0, orthogonal=True, ortho_height=20, width=SIZE[0], height=SIZE[1]
+    )
+    Shot([Key(0, (0, 0, 0), yaw=0, pitch=89, height=20)]).apply(camera, 0)
+    colour = np.array([0.8, 0.5, 0.2])
+    for degrees in (0, 30, 60, 85, 120):  # the last one shines from below
+        angle = np.radians(degrees)
+        light = DirectionalLight(
+            direction=(np.sin(angle), -np.cos(angle), 0),
+            color=(0.6, 0.6, 0.6),
+            ambient=(0.4, 0.4, 0.4),
+        )
+        floor = MeshInstance(
+            Mesh.plane(40, 40), Material((*colour, 1)), cast_shadow=False
+        )
+        scene = Scene(meshes=[floor], light=light, toon_bands=0)
+        wanted = colour * (0.4 + 0.6 * max(0, np.cos(angle)))
+        pixels = render(gl_context, scene, camera) / 255
+        assert pixels == pytest.approx(np.broadcast_to(wanted, pixels.shape), abs=0.01)
+
+
 def test_rendering_is_deterministic(gl_context):
     def frame():
         emitter = ParticleEmitter((0, 1, 0), seed=7, size=(0.5, 0.5))
@@ -174,9 +197,11 @@ def test_read_pixels_works_whatever_the_target(gl_context):
 def test_release_frees_everything_and_is_safe_twice(gl_context):
     renderer = Renderer(gl_context, SIZE, pixel_scale=2)
     renderer.render(Scene(meshes=[MeshInstance(Mesh.box())]), front_camera())
+    # the shadow and colour passes draw from the same upload
+    assert len(renderer._mesh_vaos) == 2 and len(renderer._mesh_buffers) == 1
     renderer.release()
     renderer.release()
-    assert not renderer._mesh_vaos and not renderer._owned
+    assert not (renderer._mesh_vaos or renderer._mesh_buffers or renderer._owned)
 
 
 def test_recorder_needs_ffmpeg(monkeypatch, tmp_path):
@@ -222,3 +247,23 @@ def test_recorder_writes_an_image_sequence(gl_context, tmp_path):
     ]
     with pytest.raises(ValueError), FrameRecorder(tmp_path / "x.mp4", SIZE) as recorder:
         recorder.write(np.zeros((2, 2, 3), np.uint8))
+
+
+def test_an_updated_mesh_looks_like_a_new_one(gl_context):
+    camera = front_camera()
+    red = Material((1, 0, 0, 1), unlit=True)
+    small, wide = Mesh.box((2, 2, 1)).vertices, Mesh.box((4, 2, 1)).vertices
+    taller = np.concatenate([wide, Mesh.box((4, 2, 1), (0, 2, 0)).vertices])
+    mesh = Mesh(small)
+    scene = Scene(meshes=[MeshInstance(mesh, red)])
+    kept = Renderer(gl_context, SIZE, pixel_scale=1)
+    kept.render(scene, camera)
+    before = kept.read_pixels()
+    for vertices in (wide, taller):  # the same size of buffer, then a bigger one
+        mesh.update(vertices)
+        kept.render(scene, camera)
+        fresh = Scene(meshes=[MeshInstance(Mesh(vertices), red)])
+        assert not np.array_equal(kept.read_pixels(), before)
+        assert np.array_equal(kept.read_pixels(), render(gl_context, fresh, camera))
+    kept.release()
+    assert gl_context.error == "GL_NO_ERROR"

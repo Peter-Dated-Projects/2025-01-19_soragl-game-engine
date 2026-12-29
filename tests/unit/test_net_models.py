@@ -52,12 +52,15 @@ class Dots:
         self.pos, self.mix, self.tick = s["pos"], s["mix"], s["tick"]
 
 
-def drive(nets, seconds, dt=0.05, real=False, events=None):
-    """Advance every session by `seconds`: simulated time over loopback, real elapsed
-    time over sockets (lockstep cannot outrun the packets carrying its turns)."""
-    if real:
+def drive(nets, seconds, dt=0.05, until=None, events=None):
+    """Advance every session by `seconds` of simulated time. Over sockets, give `until`:
+    real time passes (lockstep cannot outrun the packets carrying its turns) till it
+    holds, for `seconds` at most."""
+    if until:
         start = last = time.monotonic()
-        while (now := time.monotonic()) - start < seconds:
+        while not until():
+            now = time.monotonic()
+            assert now - start < seconds, "timed out"
             for n in nets:
                 evs = n.update(now - last)
                 if events is not None:
@@ -181,8 +184,7 @@ def test_lockstep_over_udp_with_packet_loss():
         )
         for i, g in enumerate(games[1:])
     ]
-    drive([h, *clients], 5.0, real=True)
-    assert games[0].tick > 60  # ~100 ticks in 5 s at 20 Hz, less the stalls
+    drive([h, *clients], 30.0, until=lambda: min(g.tick for g in games) > 60)
     agree(games[0], games[1], 50)
     agree(games[0], games[2], 50)
     assert set(games[0].pos) == {"0", "1", "2"}

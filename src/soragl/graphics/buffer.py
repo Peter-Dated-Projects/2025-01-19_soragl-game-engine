@@ -125,10 +125,9 @@ class RenderingManifold:
             return
         # set default variables into shader program
         if tex_uniform_name:
-            self.write_uniform(
-                self._tex_uniform_name,
-                np.array([i + 1 for i in range(tex_count)], dtype="int32"),
-            )
+            # the compiler drops the end of the array if the shader doesn't use it
+            kept = self._vao._shader_program[tex_uniform_name].array_length
+            self.write_uniform(tex_uniform_name, np.arange(1, kept + 1, dtype="int32"))
 
     def __on_clean__(self):
         if not self._vao:
@@ -293,6 +292,21 @@ class GLBufferObject:
         self._glbuffer.release()
         if not clean_func:
             self.remove_from_cache(self)
+
+    def write(self, data) -> None:
+        """Replace the contents, growing the buffer when `data` no longer fits.
+
+        Used for per-frame data such as instance attributes. A VAO built over this
+        buffer keeps working after a resize because the GL buffer object is reused.
+        """
+        data = data.tobytes() if hasattr(data, "tobytes") else bytes(data)
+        if len(data) > self._glbuffer.size:
+            self._glbuffer.orphan(max(len(data), self._glbuffer.size * 2))
+        self._glbuffer.write(data)
+
+    @property
+    def size(self) -> int:
+        return self._glbuffer.size
 
     # ------------------------------------------------------------------------ #
     # special functions

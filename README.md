@@ -63,7 +63,8 @@ working version that circles a sound around you.
 | Models | `soragl.io.model` | `.obj` and `.mtl` into unindexed `float32` vertices (`3f 2f 3f`). |
 | Textures | `soragl.graphics.texture` | Filter, wrap, anisotropy, mipmaps and flips are part of the cache key. Render targets. |
 | Audio | `soragl.audio` | Buses, voice pool with priorities, music, distance models, stereo panning. |
-| Physics | `soragl.physics` | AABB and Box2D-backed colliders, SAT detection and resolution. |
+| Physics (2D) | `soragl.physics` | AABB and Box2D-backed colliders, SAT detection and resolution. |
+| Physics (3D) | `soragl.physics3d` | Headless, on [Rapier](https://rapier.rs): rigid bodies, rolling, CCD, contact callbacks, queries, a walking character, water, cloth. Optional extra. |
 | Simulation | `soragl.sim` | Headless: fixed-step clock, seeded noise, grid flow fields, stat modifiers, phase cycles. |
 | 2.5D rendering | `soragl.graphics.renderer3d`, `scene3d`, `shot`, `animation`, `recorder` | Lit toon meshes, flat sprites in 3D, shadows, particles, camera shots (orbit, roll, perspective, dolly zoom, framing), keyframe animation, headless video export. |
 
@@ -128,6 +129,74 @@ seasons = PhaseCycle([{"food": 1.0}, {"food": 0.2}], length=180.0, blend=0.2)
 seasons.advance(dt)
 seasons.value("food")  # blends into the next phase over its last 20%
 ```
+
+### 3D physics
+
+`soragl.physics3d` runs [Rapier](https://rapier.rs) at a fixed 60 steps a second, whatever
+the frame rate. Install it with `uv add "soragl[physics3d]"` (no Intel Mac wheel). Bodies,
+shapes, joints and collision layers are Rapier's own builders; `World` adds what a game
+loop needs around them.
+
+```python
+import rapier3d as rp
+from soragl.physics3d import Character, World
+
+world = World()
+world.add(rp.RigidBody.fixed(), rp.Collider.cuboid(50, 0.5, 50).translation((0, -0.5, 0)))
+ball = world.add(
+    rp.RigidBody.dynamic().translation((0, 5, 0)),
+    rp.Collider.ball(0.5).friction(1.0).restitution(0.3),
+    rolling=0.01,  # metres; at 0 it would roll forever
+)
+hero = Character(world, feet=(3, 0, 0), step_height=0.4, max_slope=45)
+world.before_step.append(lambda dt: hero.move(wanted_velocity, dt))  # per step, not frame
+
+# every frame
+world.advance(state.delta_time)
+ball_mesh.model = world.matrix(ball)  # smooth: between the last two steps
+
+world.watch(world.body(ball).colliders[0], lambda phase, other: ...)  # enter, stay, exit
+hit = world.raycast(eye, forward, distance=100)  # .body .point .normal; also sweep, overlap
+```
+
+Water floats things, slows them, and ripples where they move:
+
+```python
+from soragl.physics3d import Water
+
+lake = Water(world, low=(-20, -5, -20), high=(20, 0, 20))  # surface at y = 0
+crate = rp.Collider.cuboid(0.5, 0.5, 0.5).density(400)  # kg/m3: floats 40% under
+world.add(rp.RigidBody.dynamic().translation((0, 3, 0)), crate)
+
+surface = MeshInstance(lake.mesh())
+lake.mesh()  # every frame, after world.advance: brings that same mesh up to date
+```
+
+It's a height field, so its cost depends on `cells`, not on the size of the lake; there are
+no fluid particles. `thickness=20` makes it goo, `flow` gives it a current, and `splash`
+takes a `ParticleEmitter`. Set densities: Rapier's default of 1 is lighter than a balloon.
+
+Cloth takes any triangle mesh, in world space, as its shape at rest:
+
+```python
+from soragl.physics3d import Cloth
+
+cape = Cloth(world, vertices, triangles, mass=0.8, tethers=True, pins=[0, 1])
+cape.attach([3, 4], ball)  # these points now follow the body, and pull on it
+cape.wind = (0, 0, 6)  # m/s
+
+flag = MeshInstance(cape.mesh())
+cape.mesh()  # every frame, like the lake's; two-sided
+```
+
+It drapes over any collider. `bend` and `stretch` set how stiff it is, `tear=0.5` lets it
+rip at 50% stretch, and `self_collide=True` keeps folds apart. A moving sheet of 256 points
+costs 0.5 to 1 ms a step on an M2. `tethers` stops hanging cloth from sagging.
+
+- Fast things need `.ccd_enabled(True)` on their body, or they pass through thin moving ones.
+- Apply forces in `before_step`. `add_force` stays on until `reset_forces`; impulses don't.
+- `world.set_grip(collider, 1.5)` makes static friction 1.5 times the dynamic one.
+- For joints, snapshots and everything else, use `world.rapier`.
 
 ### Multiplayer
 
@@ -286,11 +355,13 @@ src/soragl/
   ecs/         general-purpose components (sprites, tasks, particles)
   graphics/    buffers, camera, shaders, textures, sprite sheets
   io/          input, resource manager, model loader
-  physics/     entities, interaction field, collision detection and resolution
+  physics/     2D: entities, interaction field, collision detection and resolution
+  physics3d/   3D: the Rapier world, the walking character, water, cloth
   net/         multiplayer: UDP and Steam transports, sessions, lockstep and authority
   sim/         headless simulation helpers (clock, noise, grid, modifiers, cycles)
   system/      ECS core, world, game state, signals, animation, logging
   data/        shaders bundled with the package
+  testing.py   play your game in a hidden window, for its tests
 examples/      archer_demo (full demo), spatial_audio, net_demo, isekai_slice (2.5D clip)
 tests/         unit/ (pure logic) and e2e/ (real pygame, mixer and OpenGL objects)
 docs/          architecture.md
@@ -300,7 +371,7 @@ docs/          architecture.md
 
 ```bash
 uv sync                       # create .venv and install everything, including dev tools
-uv run pytest                 # tests (OpenGL tests skip when no GL context is available)
+uv run pytest                 # tests; the OpenGL ones skip without a display (Linux: xvfb-run)
 uv run ruff check             # lint
 uv run ruff format            # format
 uv run python examples/archer_demo/main.py

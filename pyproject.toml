@@ -14,6 +14,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# 3D physics (soragl.physics3d). Rapier has no wheel for Intel Macs, so it stays optional.
+# Pinned to one minor version: Rapier is pre-1.0 and breaks its API between them.
+physics3d = ["rapier3d>=0.36.1,<0.37"]
 # Steam multiplayer (soragl.net.steam): py_steam_net release wheels (not on PyPI;
 # no Linux wheel: build it with maturin there). Needs Valve's libsteam_api installed
 # next to it: python -m soragl.net.steam install <path>.
@@ -36,6 +39,7 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = [
     "pytest>=8",
+    "rapier3d>=0.36.1,<0.37",
     "ruff>=0.8",
 ]
 
@@ -45,11 +49,19 @@ module-name = "soragl"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
-# Box2D's SWIG bindings warn on import; nothing we can act on
-filterwarnings = ["ignore:builtin type .* has no __module__ attribute:DeprecationWarning"]
+filterwarnings = [
+    # a deprecation is easier to fix the day it appears than the day it breaks
+    "error",
+    # Box2D's SWIG bindings warn on import; nothing we can act on
+    "ignore:builtin type .* has no __module__ attribute:DeprecationWarning",
+]
 
 [tool.ruff]
 src = ["src", "tests", "examples"]
+
+[tool.ruff.format]
+# the README's code samples are laid out by hand
+exclude = ["*.md"]
 
 [tool.ruff.lint]
 # PLW1514: text files opened without encoding= read as cp1252 on Windows
