@@ -1,4 +1,3 @@
-import logging
 from typing import TYPE_CHECKING, Callable
 
 import math
@@ -11,8 +10,6 @@ from soragl.system import ecs
 
 if TYPE_CHECKING:
     from soragl.system import world
-
-logger = logging.getLogger(__name__)
 
 # ======================================================================== #
 # Interaction Field
@@ -72,8 +69,6 @@ class InteractionField:
 
     def __init__(self, world: "world.World2D"):
         self._world = world
-
-        logger.info("Physics only supports AABB objects for now")
 
     # ------------------------------------------------------------------------ #
     # logic
