@@ -114,6 +114,7 @@ class SteamTransport(Transport):
         self._parts: dict[int, list[bytes]] = {}
         self._inbox: list[tuple[int, int, bytes]] = []
         self._events: list[Event] = []
+        self._talked: set[int] = set()  # steam ids past their hello
         self._members: set[int] = set()
         self._host_id: int | None = None
         self._started = time.monotonic()
@@ -193,7 +194,7 @@ class SteamTransport(Transport):
                 self._events.append(
                     Event("disconnect", 0, reason="could not reach the host")
                 )
-                self.closed = True
+                self._leave()
             elif now - self._last_hello >= HELLO_EVERY:
                 self._last_hello = now
                 self._refresh_members()
@@ -216,10 +217,14 @@ class SteamTransport(Transport):
             return
         for pid in list(self.peers):
             self.disconnect(pid)
-        self.steam.leave_lobby(self.lobby_id)
-        self.closed = True
+        self._leave()
 
     # ---- internals ----
+
+    def _leave(self) -> None:
+        """However it ends: a lobby lives on, and looks open, while anyone is still in it."""
+        self.closed = True
+        self.steam.leave_lobby(self.lobby_id)
 
     def _raw(self, sid: int, data: bytes, channel: int) -> None:
         flags = RELIABLE_FLAGS if channel == CH_RELIABLE else UNRELIABLE_FLAGS
@@ -234,6 +239,8 @@ class SteamTransport(Transport):
     def _handle(self, sid: int, channel: int, data: bytes, now: float) -> None:
         kind, body = data[0], data[1:]
         if self.is_host:
+            if kind == HELLO and sid in self._talked:
+                self._lost(sid, "started again")  # before we noticed it was gone
             if sid not in self._pid_of:
                 if kind != HELLO:
                     return
@@ -268,6 +275,7 @@ class SteamTransport(Transport):
                 self._lost(sid, "message too large")
         elif kind == DATA:
             if channel == CH_RELIABLE:
+                self._talked.add(sid)  # in order, so its hellos are behind it
                 body = b"".join(self._parts.pop(sid, [])) + body
             self._events.append(Event("message", pid, body, channel == CH_RELIABLE))
 
@@ -294,13 +302,14 @@ class SteamTransport(Transport):
         self._forget(sid)
         self._events.append(Event("disconnect", pid, reason=reason))
         if not self.is_host:
-            self.closed = True
+            self._leave()
 
     def _forget(self, sid: int) -> None:
         pid = self._pid_of.pop(sid, None)
         self.peers.pop(pid, None)
         self._heard.pop(sid, None)
         self._parts.pop(sid, None)
+        self._talked.discard(sid)
 
 
 if __name__ == "__main__":

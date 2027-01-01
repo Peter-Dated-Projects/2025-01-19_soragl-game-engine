@@ -195,3 +195,69 @@ def test_a_clear_message_when_py_steam_net_is_missing(monkeypatch):
     monkeypatch.setattr(st, "_client", None)
     with pytest.raises(RuntimeError, match="py_steam_net is not installed"):
         st.client()
+
+
+def members(transport) -> set[int]:
+    return set(transport.steam.cloud.lobbies[transport.lobby_id]["members"])
+
+
+def connected(cloud, host_t, sid=101):
+    guest_t = SteamTransport.join(host_t.lobby_id, steam=FakeSteam(cloud, sid))
+    for _ in range(10):
+        host_t.poll()
+        guest_t.poll()
+    assert 0 in guest_t.peers and sid in host_t.peers.values()
+    return guest_t
+
+
+def test_a_guest_whose_host_is_gone_leaves_the_lobby():
+    """Or the lobby lives on without a host, and friends try to join it."""
+    cloud = Cloud()
+    host_t = SteamTransport.host(steam=FakeSteam(cloud, 100))
+    guest_t = connected(cloud, host_t)
+    host_t.close()
+    assert [e.kind for e in guest_t.poll()] == ["disconnect"]
+    guest_t.close()
+    assert members(host_t) == set()
+
+
+@pytest.mark.parametrize("close", [True, False])
+def test_a_lost_line_leaves_the_lobby(monkeypatch, close):
+    cloud = Cloud()
+    host_t = SteamTransport.host(steam=FakeSteam(cloud, 100))
+    guest_t = connected(cloud, host_t)
+    now = st.time.monotonic()
+    monkeypatch.setattr(st.time, "monotonic", lambda: now + st.SILENCE_TIMEOUT + 1)
+    assert [e.reason for e in guest_t.poll()] == ["timed out"]
+    if close:
+        guest_t.close()
+    assert members(host_t) == {100}
+
+
+def test_a_host_that_never_answers_is_left(monkeypatch):
+    cloud = Cloud()
+    host_t = SteamTransport.host(steam=FakeSteam(cloud, 100))
+    guest_t = SteamTransport.join(host_t.lobby_id, steam=FakeSteam(cloud, 101))
+    now = st.time.monotonic()
+    monkeypatch.setattr(st.time, "monotonic", lambda: now + st.CONNECT_TIMEOUT + 1)
+    assert [e.reason for e in guest_t.poll()] == ["could not reach the host"]
+    assert members(host_t) == {100}
+
+
+def test_coming_back_before_the_host_noticed_you_were_gone():
+    """A game that was killed and started again is somebody new, not the one the host had."""
+    cloud = Cloud()
+    host_t = SteamTransport.host(steam=FakeSteam(cloud, 100))
+    first = connected(cloud, host_t)
+    first.send(0, b"hello")
+    assert [e.data for e in host_t.poll()] == [b"hello"]
+    cloud.lobbies[host_t.lobby_id]["members"].remove(101)  # killed: it says nothing
+    again = SteamTransport.join(host_t.lobby_id, steam=FakeSteam(cloud, 101))
+    events = []
+    for _ in range(10):
+        events += host_t.poll()
+        again.poll()
+    assert [(e.kind, e.peer) for e in events] == [("disconnect", 1), ("connect", 2)]
+    assert 0 in again.peers
+    again.send(0, b"back")
+    assert [(e.peer, e.data) for e in host_t.poll()] == [(2, b"back")]

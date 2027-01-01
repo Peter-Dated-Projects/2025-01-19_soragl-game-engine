@@ -138,6 +138,10 @@ class HostSession(Session):
             if peer is not None:
                 self.transport.send(peer, msg, reliable)
 
+    def peer_of(self, player: int) -> int | None:
+        """The transport's number for a player, to ask it who they are."""
+        return self._peer_of.get(player)
+
     def kick(self, player: int, reason: str = "removed by the host") -> None:
         peer = self._peer_of.get(player)
         if peer is not None:
