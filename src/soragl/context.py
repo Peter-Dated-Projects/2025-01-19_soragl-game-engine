@@ -1,4 +1,5 @@
 import logging
+import re
 import time
 import pygame
 import numpy as np
@@ -44,6 +45,19 @@ logger = logging.getLogger(__name__)
 # ======================================================================== #
 
 
+def create_gl_context() -> mgl.Context:
+    """The open window's OpenGL context, or a `pygame.error` if it's older than 3.3."""
+    # Windows without a graphics driver falls back to OpenGL 1.1, where moderngl crashes
+    # Python instead of raising: ask for the version before it gets to try
+    version = (glGetString(GL_VERSION) or b"none").decode(errors="replace")
+    if not re.match(r"3\.[3-9]|[4-9]\.", version):
+        raise pygame.error(
+            f"SoraGL needs OpenGL 3.3, and this computer has {version}: "
+            "install or update its graphics driver"
+        )
+    return mgl.create_context(require=330)
+
+
 def init(config: EngineConfig | None = None):
     """Create the window, OpenGL context and engine objects described by `config`."""
     state.config = config if config is not None else EngineConfig()
@@ -85,7 +99,7 @@ def init(config: EngineConfig | None = None):
         state.window_surface = pygame.display.set_mode(
             size, state.config.window_flags, state.config.window_bit_depth
         )
-    state.gl_context = mgl.create_context()
+    state.gl_context = create_gl_context()
     state.clock = pygame.time.Clock()
     state.framebuffer_surface = pygame.Surface(
         (state.config.framebuffer_width, state.config.framebuffer_height),
@@ -240,6 +254,8 @@ def _frame_3d():
     state.gl_framebuffer().clear(*state.config.background_color, depth=1.0)
     state.framebuffer_surface.fill(state.config.background_color)
 
+    # moderngl keeps the size the window opened with, and `use()` draws at that
+    state.gl_context.screen.viewport = (0, 0, *window_size())
     state.gl_context.screen.use()
     _update_game()
 
