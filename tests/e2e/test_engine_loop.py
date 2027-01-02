@@ -89,6 +89,21 @@ def test_closing_the_window_ends_the_game(hidden_window):
     assert len(probe.deltas) == 2
 
 
+@pytest.mark.filterwarnings("ignore:Please use Window:DeprecationWarning")
+def test_a_3d_game_fills_a_window_that_was_resized(hidden_window):
+    def each(frame):
+        state.gl_context.screen.use()  # as games do, after drawing elsewhere
+        drawn.append((state.gl_context.viewport, soragl.context.window_size()))
+        if frame == 1:
+            pygame.Window.from_display_module().size = (480, 270)
+
+    drawn = []
+    with hidden_window(frames=3):
+        play(Probe(each), render_mode="3d")
+    assert drawn[0] == ((0, 0, 320, 180), (320, 180))
+    assert drawn[-1] == ((0, 0, 480, 270), (480, 270))
+
+
 def test_a_2d_game_reaches_the_window(hidden_window, monkeypatch):
     def flip():
         shown.append(tuple(state.gl_context.screen.read((160, 90, 1, 1))))

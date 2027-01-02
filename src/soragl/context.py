@@ -240,6 +240,8 @@ def _frame_3d():
     state.gl_framebuffer().clear(*state.config.background_color, depth=1.0)
     state.framebuffer_surface.fill(state.config.background_color)
 
+    # moderngl keeps the size the window opened with, and `use()` draws at that
+    state.gl_context.screen.viewport = (0, 0, *window_size())
     state.gl_context.screen.use()
     _update_game()
 
